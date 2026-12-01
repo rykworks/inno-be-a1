@@ -17,7 +17,7 @@
     "namespaces": {
       "public": {
         "enum": {
-          "RegistrationChallengesType": {
+          "RegistrationMethodType": {
             "codecId": "pg/text@1",
             "members": [
               {
@@ -91,14 +91,7 @@
                   }
                 }
               },
-              "secret_hash": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "type": {
+              "method": {
                 "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
@@ -106,9 +99,16 @@
                 },
                 "valueSet": {
                   "entityKind": "enum",
-                  "entityName": "RegistrationChallengesType",
+                  "entityName": "RegistrationMethodType",
                   "namespaceId": "public",
                   "plane": "domain"
+                }
+              },
+              "secret_hash": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
                 }
               },
               "user_id": {
@@ -154,11 +154,11 @@
                 "last_sent_at": {
                   "column": "last_sent_at"
                 },
+                "method": {
+                  "column": "method"
+                },
                 "secret_hash": {
                   "column": "secret_hash"
-                },
-                "type": {
-                  "column": "type"
                 },
                 "user_id": {
                   "column": "user_id"
@@ -288,9 +288,9 @@
                   "prefix": "registration_challenge_attempts_range"
                 },
                 {
-                  "expression": "\"type\" IN ('otp', 'magic_link')",
-                  "name": "registration_challenges_type_check_0ad1a5df",
-                  "prefix": "registration_challenges_type_check"
+                  "expression": "\"method\" IN ('otp', 'magic_link')",
+                  "name": "registration_challenges_method_check_d7da50f0",
+                  "prefix": "registration_challenges_method_check"
                 }
               ],
               "columns": {
@@ -332,21 +332,21 @@
                     "precision": 3
                   }
                 },
-                "secret_hash": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": false
-                },
-                "type": {
+                "method": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false,
                   "valueSet": {
                     "entityKind": "valueSet",
-                    "entityName": "RegistrationChallengesType",
+                    "entityName": "RegistrationMethodType",
                     "namespaceId": "public",
                     "plane": "storage"
                   }
+                },
+                "secret_hash": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
                 },
                 "user_id": {
                   "codecId": "pg/uuid@1",
@@ -472,7 +472,7 @@
             }
           },
           "valueSet": {
-            "RegistrationChallengesType": {
+            "RegistrationMethodType": {
               "kind": "valueSet",
               "values": [
                 "otp",
@@ -492,7 +492,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "9e77fb88cd2eecdb15283239cfbd910347b3dc9376c9c05c2e658497c4764b5e"
+    "storageHash": "8cdbf86fc45c057431f5c1e64935ee7445a151bfd8d1c886672b2d675972e8d1"
   },
   "execution": {
     "executionHash": "1efe262e5841ed91fb0d3d0910b02b42539e8692c5ca264058cffeb0f6264db7",

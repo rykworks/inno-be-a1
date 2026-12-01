@@ -28,7 +28,7 @@ export class ApiResponse<T> {
   @ApiProperty({ example: 'Data retrieved successfully' })
   message: string;
 
-  @ApiProperty()
+  @ApiProperty({ type: Object })
   data: T;
 
   @ApiProperty({ type: ApiMeta })
@@ -48,7 +48,7 @@ export class ErrorResponse {
   @ApiProperty({ example: 'Validation error' })
   message: string;
 
-  @ApiProperty({ example: null, nullable: true })
+  @ApiProperty({ type: Object, example: null, nullable: true })
   data: null;
 
   @ApiProperty({ type: ApiMeta })

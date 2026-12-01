@@ -1,0 +1,175 @@
+[
+  {
+    "id": "renameColumn.registration_challenges.type",
+    "label": "Rename column \"registration_challenges\".\"type\" to \"method\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "method",
+        "table": "registration_challenges"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"type\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "registration_challenges",
+          "type"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"type\" on \"registration_challenges\""
+        }
+      },
+      {
+        "description": "ensure column \"method\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "registration_challenges",
+          "method"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"method\" on \"registration_challenges\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "rename column \"type\" to \"method\"",
+        "sql": "ALTER TABLE \"public\".\"registration_challenges\" RENAME COLUMN \"type\" TO \"method\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"method\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "registration_challenges",
+          "method"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"method\" on \"registration_challenges\""
+        }
+      },
+      {
+        "description": "verify column \"type\" no longer exists",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "registration_challenges",
+          "type"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"type\" on \"registration_challenges\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropCheckConstraint.registration_challenges.registration_challenges_type_check_0ad1a5df",
+    "label": "Drop check constraint \"registration_challenges_type_check_0ad1a5df\" on \"registration_challenges\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "registration_challenges_type_check_0ad1a5df",
+        "table": "registration_challenges"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"registration_challenges_type_check_0ad1a5df\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "registration_challenges_type_check_0ad1a5df",
+          "public",
+          "\"public\".\"registration_challenges\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"registration_challenges_type_check_0ad1a5df\" on \"registration_challenges\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop check constraint \"registration_challenges_type_check_0ad1a5df\"",
+        "sql": "ALTER TABLE \"public\".\"registration_challenges\" DROP CONSTRAINT \"registration_challenges_type_check_0ad1a5df\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"registration_challenges_type_check_0ad1a5df\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "registration_challenges_type_check_0ad1a5df",
+          "public",
+          "\"public\".\"registration_challenges\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"registration_challenges_type_check_0ad1a5df\" on \"registration_challenges\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.registration_challenges.registration_challenges_method_check_d7da50f0",
+    "label": "Add check constraint \"registration_challenges_method_check_d7da50f0\" on \"registration_challenges\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "registration_challenges_method_check_d7da50f0",
+        "table": "registration_challenges"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"registration_challenges_method_check_d7da50f0\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "registration_challenges_method_check_d7da50f0",
+          "public",
+          "\"public\".\"registration_challenges\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"registration_challenges_method_check_d7da50f0\" on \"registration_challenges\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"registration_challenges_method_check_d7da50f0\"",
+        "sql": "ALTER TABLE \"public\".\"registration_challenges\" ADD CONSTRAINT \"registration_challenges_method_check_d7da50f0\" CHECK (\"method\" IN ('otp', 'magic_link'))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"registration_challenges_method_check_d7da50f0\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "registration_challenges_method_check_d7da50f0",
+          "public",
+          "\"public\".\"registration_challenges\"",
+          "c"
+        ]
+      }
+    ]
+  }
+]

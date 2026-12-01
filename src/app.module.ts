@@ -3,8 +3,14 @@ import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import { createObserveModule } from '@nestjs/observe';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { AuthModule } from './auth/auth.module.js';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter.js';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor.js';
+
+import { ConfigModule } from '@nestjs/config';
+import { MailModule } from './mail/mail.module.js';
+import { PrismaModule } from './prisma/prisma.module.js';
+import { PrismaService } from './prisma/prisma.service.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -18,6 +24,10 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
       serviceId: 'inno-be-a1',
     }),
+    ConfigModule.forRoot({ isGlobal: true }),
+    PrismaModule,
+    AuthModule,
+    MailModule,
   ],
   controllers: [AppController],
   providers: [
@@ -30,6 +40,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       provide: APP_INTERCEPTOR,
       useClass: TransformInterceptor,
     },
+    PrismaService,
   ],
 })
 export class AppModule {}

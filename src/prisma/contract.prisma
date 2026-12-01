@@ -20,7 +20,7 @@ model User {
   @@map('users')
 }
 
-enum RegistrationChallengesType {
+enum RegistrationMethodType {
   @@type('pg/text@1')
 
   OTP = 'otp'
@@ -29,7 +29,7 @@ enum RegistrationChallengesType {
 model RegistrationChallenge {
   id Uuid @id @onCreate(uuid())
   user_id Uuid @unique
-  type RegistrationChallengesType
+  method RegistrationMethodType
   secret_hash String
   last_sent_at DateTime
   expires_at DateTime

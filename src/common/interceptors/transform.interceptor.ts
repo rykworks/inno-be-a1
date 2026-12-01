@@ -27,7 +27,7 @@ export class TransformInterceptor<T> implements NestInterceptor<
           createResponse(
             'success',
             response.statusCode,
-            'Success',
+            'Data retrieved successfully',
             (data ?? null) as T,
             null,
           ),
