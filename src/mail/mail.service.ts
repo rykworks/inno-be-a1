@@ -25,7 +25,7 @@ export class MailService {
     @Inject(ConfigService) private readonly configService: ConfigService,
   ) {
     const host = this.configService.getOrThrow<string>('SMTP_HOST');
-    const port = Number(this.configService.getOrThrow<string>('SMTP_PORT'));
+    const port = Number(this.configService.getOrThrow<number>('SMTP_PORT'));
 
     this.from = this.configService.getOrThrow<string>('SMTP_FROM');
 
@@ -45,7 +45,7 @@ export class MailService {
         from: this.from,
         to: payload.to,
         subject: 'Registration confirmation code',
-        text: `Your expiration code is: ${payload.code}. It expires in ${ttlMinutes} minutes`,
+        text: `Your confirmation code is: ${payload.code}. It expires in ${ttlMinutes} minutes`,
         html: `<p>Your confirmation code is: <strong>${payload.code}</strong></p><p>It expires in ${ttlMinutes} minutes.</p>`,
       });
 

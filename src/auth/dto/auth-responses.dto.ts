@@ -7,7 +7,7 @@ export class ActiveUserResponseDto {
   @ApiProperty({ example: 'user@example.com' })
   email: string;
 
-  @ApiProperty({ example: 'active' })
+  @ApiProperty({ enum: ['active'], example: 'active' })
   status: 'active';
 }
 
@@ -17,7 +17,7 @@ export enum RegistrationConfirmationMethod {
 }
 
 export class PendingConfirmationResponseDto {
-  @ApiProperty({ example: true })
+  @ApiProperty({ enum: [true], example: true })
   confirmationRequired: true;
 
   @ApiProperty({

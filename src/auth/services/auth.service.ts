@@ -9,9 +9,14 @@ import {
   PendingConfirmationResponseDto,
   RegistrationConfirmationMethod,
 } from '../dto/auth-responses.dto.js';
-import type { RegisterDto } from '../dto/register.dto.js';
+import type {
+  ConfirmRegistrationDto,
+  RegisterDto,
+} from '../dto/register.dto.js';
 import {
+  ConfirmationAttemptsExceededException,
   ConfirmationDeliveryFailedException,
+  InvalidOrExpiredConfirmationException,
   UserAlreadyExistsException,
 } from '../exceptions/auth.exceptions.js';
 import { AuthRepository } from '../repositories/auth.repository.js';
@@ -20,6 +25,7 @@ import { PasswordService } from './password.service.js';
 
 const CONFIRMATION_TTL_SECONDS = 600; // 10 min = 600s
 const RESEND_COOLDOWN_SECONDS = 60;
+const MAX_OTP_ATTEMPTS = 5;
 
 @Injectable()
 export class AuthService {
@@ -39,14 +45,9 @@ export class AuthService {
   }
 
   private getConfirmationMethod(): RegistrationConfirmationMethod {
-    const method =
-      this.configService.getOrThrow<RegistrationConfirmationMethod>(
-        'REGISTRATION_CONFIRMATION_METHOD',
-      );
-
-    return method === RegistrationConfirmationMethod.Otp
-      ? RegistrationConfirmationMethod.Otp
-      : RegistrationConfirmationMethod.MagicLink;
+    return this.configService.getOrThrow<RegistrationConfirmationMethod>(
+      'REGISTRATION_CONFIRMATION_METHOD',
+    );
   }
 
   private buildMagicLink(rawToken: string): string {
@@ -82,12 +83,6 @@ export class AuthService {
       };
     }
 
-    const user = await this.authRepo.createUser({
-      email: dto.email,
-      passwordHash,
-      status: 'pending',
-    });
-
     const method = this.getConfirmationMethod();
     const rawToken =
       method === RegistrationConfirmationMethod.Otp
@@ -95,16 +90,19 @@ export class AuthService {
         : this.confirmationRegistrationService.generateMagiLink();
     const secretHash = this.confirmationRegistrationService.hash(rawToken);
 
-    const now = new Date();
-    const expiresAt = new Date(now.getTime() + CONFIRMATION_TTL_SECONDS * 1000);
+    const lastSentAt = new Date();
+    const expiresAt = new Date(
+      lastSentAt.getTime() + CONFIRMATION_TTL_SECONDS * 1000,
+    );
 
-    const registrationChallenge =
-      await this.authRepo.createRegistrationChallenge({
-        user_id: user.id,
+    const { user, challenge } =
+      await this.authRepo.createPendingUserWithChallenge({
+        email: dto.email,
+        passwordHash,
         method,
-        secret_hash: secretHash,
-        expires_at: expiresAt,
-        last_sent_at: now,
+        secretHash,
+        lastSentAt,
+        expiresAt,
       });
 
     const mailPayload: SendRegistrationConfirmationPayload =
@@ -131,9 +129,74 @@ export class AuthService {
     return {
       confirmationRequired: true,
       method,
-      attemptId: registrationChallenge.id,
+      attemptId: challenge.id,
       expiresInSeconds: CONFIRMATION_TTL_SECONDS,
       resendAfterSeconds: RESEND_COOLDOWN_SECONDS,
+    };
+  }
+
+  async confirmRegistration(
+    dto: ConfirmRegistrationDto,
+  ): Promise<ActiveUserResponseDto> {
+    const isOtp = 'attemptId' in dto;
+    const verificationField = isOtp ? 'code' : 'token';
+    const incomingHash = this.confirmationRegistrationService.hash(
+      isOtp ? dto.code : dto.token,
+    );
+    const expectedMethod = isOtp
+      ? RegistrationConfirmationMethod.Otp
+      : RegistrationConfirmationMethod.MagicLink;
+
+    const challenge = isOtp
+      ? await this.authRepo.findChallengeById(dto.attemptId)
+      : await this.authRepo.findChallengeBySecretHash(incomingHash);
+
+    if (!challenge || challenge.method !== expectedMethod) {
+      throw new InvalidOrExpiredConfirmationException(verificationField);
+    }
+
+    if (isOtp && challenge.attempts >= MAX_OTP_ATTEMPTS) {
+      throw new ConfirmationAttemptsExceededException();
+    }
+
+    if (challenge.consumed_at !== null) {
+      throw new InvalidOrExpiredConfirmationException(verificationField);
+    }
+
+    if (challenge.expires_at.getTime() <= Date.now()) {
+      throw new InvalidOrExpiredConfirmationException(verificationField);
+    }
+
+    const isVerified = this.confirmationRegistrationService.verifyHash(
+      incomingHash,
+      challenge.secret_hash,
+    );
+
+    if (!isVerified) {
+      if (isOtp) {
+        const shouldConsume = challenge.attempts + 1 >= MAX_OTP_ATTEMPTS;
+
+        await this.authRepo.incrementChallengeAttempt(
+          challenge.id,
+          challenge.attempts,
+          shouldConsume,
+        );
+      }
+
+      throw new InvalidOrExpiredConfirmationException(verificationField);
+    }
+
+    const activatedUser = await this.authRepo.activateUserAndConsumeAttempt(
+      challenge.user_id,
+    );
+
+    if (!activatedUser)
+      throw new InvalidOrExpiredConfirmationException(verificationField);
+
+    return {
+      id: activatedUser.id,
+      email: activatedUser.email,
+      status: 'active',
     };
   }
 }

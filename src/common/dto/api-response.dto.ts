@@ -25,7 +25,7 @@ export class ApiResponse<T> {
   @ApiProperty({ example: 200 })
   code: number;
 
-  @ApiProperty({ example: 'Data retrieved successfully' })
+  @ApiProperty({ example: 'Request completed successfully' })
   message: string;
 
   @ApiProperty({ type: Object })

@@ -13,7 +13,7 @@ import {
 export const ApiSuccessResponse = (
   model: Type<unknown>,
   status: HttpStatus = HttpStatus.OK,
-  description?: string,
+  description = 'Request completed successfully',
 ) =>
   applyDecorators(
     ApiExtraModels(ApiResponse, model),
@@ -26,6 +26,7 @@ export const ApiSuccessResponse = (
           {
             properties: {
               code: { type: 'number', example: status },
+              message: { type: 'string', example: description },
               data: { $ref: getSchemaPath(model) },
             },
           },

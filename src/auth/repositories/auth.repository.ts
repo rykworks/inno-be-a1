@@ -10,12 +10,13 @@ interface CreateUserParams {
   status: UserStatus;
 }
 
-interface CreateRegistrationChallengeParams {
-  user_id: string;
+interface CreatePendingUserWithChallenge {
+  email: string;
+  passwordHash: string;
   method: ChallengeType;
-  secret_hash: string;
-  expires_at: Date;
-  last_sent_at: Date;
+  secretHash: string;
+  expiresAt: Date;
+  lastSentAt: Date;
 }
 
 @Injectable()
@@ -42,31 +43,49 @@ export class AuthRepository {
     ).create({ email, password_hash: passwordHash, status });
   }
 
-  activateUser(id: string) {
-    return this.prisma.db.orm.public.User.whereUnique({ id }).update({
-      status: 'active',
+  createPendingUserWithChallenge(params: CreatePendingUserWithChallenge) {
+    return this.prisma.db.transaction(async (tx) => {
+      const user = await tx.orm.public.User.select(
+        'id',
+        'email',
+        'status',
+      ).create({
+        email: params.email,
+        password_hash: params.passwordHash,
+        status: 'pending',
+      });
+
+      const challenge = await tx.orm.public.RegistrationChallenge.select(
+        'id',
+        'last_sent_at',
+        'expires_at',
+        'attempts',
+      ).create({
+        user_id: user.id,
+        method: params.method,
+        secret_hash: params.secretHash,
+        last_sent_at: params.lastSentAt,
+        expires_at: params.expiresAt,
+        attempts: 0,
+      });
+
+      return { user, challenge };
     });
   }
 
-  createRegistrationChallenge({
-    user_id,
-    method,
-    secret_hash,
-    expires_at,
-    last_sent_at,
-  }: CreateRegistrationChallengeParams) {
-    return this.prisma.db.orm.public.RegistrationChallenge.select(
-      'id',
-      'last_sent_at',
-      'expires_at',
-      'attempts',
-    ).create({
-      user_id,
-      method,
-      secret_hash,
-      last_sent_at,
-      expires_at,
-      attempts: 0,
+  activateUserAndConsumeAttempt(userId: string) {
+    return this.prisma.db.transaction(async (tx) => {
+      const consumed = await tx.orm.public.RegistrationChallenge.select('id')
+        .where({ user_id: userId, consumed_at: null })
+        .update({ consumed_at: new Date() });
+
+      if (!consumed) {
+        return null;
+      }
+
+      return tx.orm.public.User.select('id', 'email', 'status')
+        .whereUnique({ id: userId })
+        .update({ status: 'active' });
     });
   }
 
@@ -89,6 +108,8 @@ export class AuthRepository {
     return this.prisma.db.orm.public.RegistrationChallenge.select(
       'id',
       'user_id',
+      'method',
+      'secret_hash',
       'attempts',
       'last_sent_at',
       'expires_at',
@@ -98,9 +119,19 @@ export class AuthRepository {
       .first();
   }
 
-  incrementChallengeAttempts(id: string, currentAttemptsCount: number) {
-    return this.prisma.db.orm.public.RegistrationChallenge.select('attempts')
-      .whereUnique({ id })
-      .update({ attempts: currentAttemptsCount + 1 });
+  incrementChallengeAttempt(
+    id: string,
+    expectedAttempts: number,
+    shouldConsume = false,
+  ) {
+    return this.prisma.db.orm.public.RegistrationChallenge.select(
+      'id',
+      'attempts',
+    )
+      .where({ id, attempts: expectedAttempts, consumed_at: null })
+      .update({
+        attempts: expectedAttempts + 1,
+        ...(shouldConsume ? { consumed_at: new Date() } : {}),
+      });
   }
 }

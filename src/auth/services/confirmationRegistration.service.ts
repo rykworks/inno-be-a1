@@ -30,7 +30,7 @@ export class ConfirmationRegistrationService {
   }
 
   verifyHash(incoming: string, storedHash: string) {
-    const requested = Buffer.from(this.hash(incoming), 'hex');
+    const requested = Buffer.from(incoming, 'hex');
     const stored = Buffer.from(storedHash, 'hex');
 
     return (

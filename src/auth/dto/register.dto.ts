@@ -16,3 +16,25 @@ export const registerSchema = z.object({
 });
 
 export type RegisterDto = z.infer<typeof registerSchema>;
+
+const confirmOtpSchema = z.object({
+  attemptId: z.uuid(),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'Code must be 6 digits'),
+});
+
+const confirmMagicLinkSchema = z.object({
+  token: z
+    .string()
+    .trim()
+    .regex(/^[a-f0-9]{64}$/i, 'Invalid confirmation token'),
+});
+
+export const confirmRegistrationSchema = z.union([
+  confirmOtpSchema,
+  confirmMagicLinkSchema,
+]);
+
+export type ConfirmRegistrationDto = z.infer<typeof confirmRegistrationSchema>;
