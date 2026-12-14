@@ -103,8 +103,11 @@ export class AuthService {
       lastSentAt.getTime() + CONFIRMATION_TTL_SECONDS * 1000,
     );
 
-    const { user, challenge } =
-      await this.authRepo.createPendingUserWithChallenge({
+    let created: Awaited<
+      ReturnType<AuthRepository['createPendingUserWithChallenge']>
+    >;
+    try {
+      created = await this.authRepo.createPendingUserWithChallenge({
         email: dto.email,
         passwordHash,
         method,
@@ -112,6 +115,14 @@ export class AuthService {
         lastSentAt,
         expiresAt,
       });
+    } catch (error) {
+      if (isPgUniqueViolation(error)) {
+        throw new UserAlreadyExistsException(dto.email);
+      }
+      throw error;
+    }
+
+    const { user, challenge } = created;
 
     const mailPayload: SendRegistrationConfirmationPayload =
       method === RegistrationConfirmationMethod.Otp
