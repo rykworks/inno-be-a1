@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { isPgUniqueViolation } from '../../common/utils/db-error.util.js';
 import {
   MailService,
   SendRegistrationConfirmationPayload,
@@ -70,17 +71,24 @@ export class AuthService {
     const passwordHash = await this.passwordService.hash(dto.password);
 
     if (!this.isConfirmationRequired()) {
-      const user = await this.authRepo.createUser({
-        email: dto.email,
-        passwordHash,
-        status: 'active',
-      });
+      try {
+        const user = await this.authRepo.createUser({
+          email: dto.email,
+          passwordHash,
+          status: 'active',
+        });
 
-      return {
-        id: user.id,
-        email: user.email,
-        status: 'active',
-      };
+        return {
+          id: user.id,
+          email: user.email,
+          status: 'active',
+        };
+      } catch (error) {
+        if (isPgUniqueViolation(error)) {
+          throw new UserAlreadyExistsException(dto.email);
+        }
+        throw error;
+      }
     }
 
     const method = this.getConfirmationMethod();
