@@ -1,6 +1,6 @@
 #!/usr/bin/env -S node
-import type { Contract as End } from '../../snapshots/9e77fb88cd2eecdb15283239cfbd910347b3dc9376c9c05c2e658497c4764b5e/contract';
-import endContract from '../../snapshots/9e77fb88cd2eecdb15283239cfbd910347b3dc9376c9c05c2e658497c4764b5e/contract.json' with { type: 'json' };
+import type { Contract as End } from '../../snapshots/e2d0b3c9e6b02951d33998db20ea8bfdd2a009b9c8c49d027a1d14e2d652c52d/contract';
+import endContract from '../../snapshots/e2d0b3c9e6b02951d33998db20ea8bfdd2a009b9c8c49d027a1d14e2d652c52d/contract.json' with { type: 'json' };
 import {
   Migration,
   MigrationCLI,
@@ -28,41 +28,20 @@ export default class M extends Migration<never, End> {
             codecRef: { codecId: 'pg/int4@1' },
           }),
           col('consumed_at', 'timestamptz(3)', {
-            codecRef: {
-              codecId: 'pg/timestamptz-date@1',
-              typeParams: { precision: 3 },
-            },
+            codecRef: { codecId: 'pg/timestamptz-date@1', typeParams: { precision: 3 } },
           }),
           col('expires_at', 'timestamptz(3)', {
             notNull: true,
-            codecRef: {
-              codecId: 'pg/timestamptz-date@1',
-              typeParams: { precision: 3 },
-            },
+            codecRef: { codecId: 'pg/timestamptz-date@1', typeParams: { precision: 3 } },
           }),
-          col('id', 'uuid', {
-            notNull: true,
-            codecRef: { codecId: 'pg/uuid@1' },
-          }),
+          col('id', 'uuid', { notNull: true, codecRef: { codecId: 'pg/uuid@1' } }),
           col('last_sent_at', 'timestamptz(3)', {
             notNull: true,
-            codecRef: {
-              codecId: 'pg/timestamptz-date@1',
-              typeParams: { precision: 3 },
-            },
+            codecRef: { codecId: 'pg/timestamptz-date@1', typeParams: { precision: 3 } },
           }),
-          col('secret_hash', 'text', {
-            notNull: true,
-            codecRef: { codecId: 'pg/text@1' },
-          }),
-          col('type', 'text', {
-            notNull: true,
-            codecRef: { codecId: 'pg/text@1' },
-          }),
-          col('user_id', 'uuid', {
-            notNull: true,
-            codecRef: { codecId: 'pg/uuid@1' },
-          }),
+          col('method', 'text', { notNull: true, codecRef: { codecId: 'pg/text@1' } }),
+          col('secret_hash', 'text', { notNull: true, codecRef: { codecId: 'pg/text@1' } }),
+          col('user_id', 'uuid', { notNull: true, codecRef: { codecId: 'pg/uuid@1' } }),
         ],
         constraints: [
           primaryKey(['id']),
@@ -71,8 +50,8 @@ export default class M extends Migration<never, End> {
             sql`attempts >= 0 AND attempts <= 5`,
           ),
           checkExpression(
-            'registration_challenges_type_check_0ad1a5df',
-            sql`"type" IN ('otp', 'magic_link')`,
+            'registration_challenges_method_check_d7da50f0',
+            sql`"method" IN ('otp', 'magic_link')`,
           ),
         ],
       }),
@@ -83,23 +62,14 @@ export default class M extends Migration<never, End> {
           col('created_at', 'timestamptz(3)', {
             notNull: true,
             default: fn(sql`now()`),
-            codecRef: {
-              codecId: 'pg/timestamptz-date@1',
-              typeParams: { precision: 3 },
-            },
+            codecRef: { codecId: 'pg/timestamptz-date@1', typeParams: { precision: 3 } },
           }),
           col('email', 'character varying(254)', {
             notNull: true,
             codecRef: { codecId: 'sql/varchar@1', typeParams: { length: 254 } },
           }),
-          col('id', 'uuid', {
-            notNull: true,
-            codecRef: { codecId: 'pg/uuid@1' },
-          }),
-          col('password_hash', 'text', {
-            notNull: true,
-            codecRef: { codecId: 'pg/text@1' },
-          }),
+          col('id', 'uuid', { notNull: true, codecRef: { codecId: 'pg/uuid@1' } }),
+          col('password_hash', 'text', { notNull: true, codecRef: { codecId: 'pg/text@1' } }),
           col('status', 'text', {
             notNull: true,
             default: lit('pending'),
@@ -107,18 +77,12 @@ export default class M extends Migration<never, End> {
           }),
           col('updated_at', 'timestamptz(3)', {
             notNull: true,
-            codecRef: {
-              codecId: 'pg/timestamptz-date@1',
-              typeParams: { precision: 3 },
-            },
+            codecRef: { codecId: 'pg/timestamptz-date@1', typeParams: { precision: 3 } },
           }),
         ],
         constraints: [
           primaryKey(['id']),
-          checkExpression(
-            'users_status_check_67ff51aa',
-            sql`"status" IN ('pending', 'active')`,
-          ),
+          checkExpression('users_status_check_67ff51aa', sql`"status" IN ('pending', 'active')`),
         ],
       }),
       this.addUnique({
@@ -132,6 +96,12 @@ export default class M extends Migration<never, End> {
         table: 'users',
         constraint: 'users_email_key',
         columns: ['email'],
+      }),
+      this.createIndex({
+        schema: 'public',
+        table: 'registration_challenges',
+        index: 'registration_challenges_secret_hash_idx_7dbdc566',
+        columns: ['secret_hash'],
       }),
       this.addForeignKey({
         schema: 'public',

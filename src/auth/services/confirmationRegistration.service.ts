@@ -21,7 +21,7 @@ export class ConfirmationRegistrationService {
       .padStart(length, '0');
   }
 
-  generateMagiLink(): string {
+  generateMagicLink(): string {
     return randomBytes(32).toString('hex');
   }
 

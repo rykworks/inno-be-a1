@@ -39,6 +39,6 @@ model RegistrationChallenge {
   user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
   @@check(expression: sql`attempts >= 0 AND attempts <= 5`, name: "registration_challenge_attempts_range")
-
+  @@index([secret_hash])
   @@map('registration_challenges')
 }

@@ -87,7 +87,7 @@ export class AuthService {
     const rawToken =
       method === RegistrationConfirmationMethod.Otp
         ? this.confirmationRegistrationService.generateOtp()
-        : this.confirmationRegistrationService.generateMagiLink();
+        : this.confirmationRegistrationService.generateMagicLink();
     const secretHash = this.confirmationRegistrationService.hash(rawToken);
 
     const lastSentAt = new Date();

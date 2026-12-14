@@ -33,7 +33,9 @@
       {
         "description": "ensure table \"registration_challenges\" does not exist",
         "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
-        "params": ["\"public\".\"registration_challenges\""],
+        "params": [
+          "\"public\".\"registration_challenges\""
+        ],
         "expectation": {
           "expects": "absent",
           "object": "table \"registration_challenges\""
@@ -43,7 +45,7 @@
     "execute": [
       {
         "description": "create table \"registration_challenges\"",
-        "sql": "CREATE TABLE \"public\".\"registration_challenges\" (\n  \"attempts\" int4 DEFAULT 0 NOT NULL,\n  \"consumed_at\" timestamptz(3),\n  \"expires_at\" timestamptz(3) NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"last_sent_at\" timestamptz(3) NOT NULL,\n  \"secret_hash\" text NOT NULL,\n  \"type\" text NOT NULL,\n  \"user_id\" uuid NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"registration_challenge_attempts_range_d5e9f5f8\" CHECK (attempts >= 0 AND attempts <= 5),\n  CONSTRAINT \"registration_challenges_type_check_0ad1a5df\" CHECK (\"type\" IN ('otp', 'magic_link'))\n)",
+        "sql": "CREATE TABLE \"public\".\"registration_challenges\" (\n  \"attempts\" int4 DEFAULT 0 NOT NULL,\n  \"consumed_at\" timestamptz(3),\n  \"expires_at\" timestamptz(3) NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"last_sent_at\" timestamptz(3) NOT NULL,\n  \"method\" text NOT NULL,\n  \"secret_hash\" text NOT NULL,\n  \"user_id\" uuid NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"registration_challenge_attempts_range_d5e9f5f8\" CHECK (attempts >= 0 AND attempts <= 5),\n  CONSTRAINT \"registration_challenges_method_check_d7da50f0\" CHECK (\"method\" IN ('otp', 'magic_link'))\n)",
         "params": []
       }
     ],
@@ -51,7 +53,11 @@
       {
         "description": "verify table \"registration_challenges\" exists",
         "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
-        "params": ["\"public\".\"registration_challenges\"", "r", "p"],
+        "params": [
+          "\"public\".\"registration_challenges\"",
+          "r",
+          "p"
+        ],
         "expectation": {
           "expects": "present",
           "object": "table \"registration_challenges\""
@@ -76,7 +82,9 @@
       {
         "description": "ensure table \"users\" does not exist",
         "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
-        "params": ["\"public\".\"users\""],
+        "params": [
+          "\"public\".\"users\""
+        ],
         "expectation": {
           "expects": "absent",
           "object": "table \"users\""
@@ -94,7 +102,11 @@
       {
         "description": "verify table \"users\" exists",
         "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
-        "params": ["\"public\".\"users\"", "r", "p"],
+        "params": [
+          "\"public\".\"users\"",
+          "r",
+          "p"
+        ],
         "expectation": {
           "expects": "present",
           "object": "table \"users\""
@@ -167,7 +179,11 @@
       {
         "description": "ensure constraint \"users_email_key\" does not exist",
         "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
-        "params": ["users_email_key", "public", "\"public\".\"users\""],
+        "params": [
+          "users_email_key",
+          "public",
+          "\"public\".\"users\""
+        ],
         "expectation": {
           "expects": "absent",
           "object": "constraint \"users_email_key\" on \"users\""
@@ -190,6 +206,54 @@
           "\"public\".\"users\"",
           "u",
           "[\"email\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.registration_challenges.registration_challenges_secret_hash_idx_7dbdc566",
+    "label": "Create index \"registration_challenges_secret_hash_idx_7dbdc566\" on \"registration_challenges\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "registration_challenges_secret_hash_idx_7dbdc566",
+        "table": "registration_challenges"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"registration_challenges_secret_hash_idx_7dbdc566\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"registration_challenges_secret_hash_idx_7dbdc566\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"registration_challenges_secret_hash_idx_7dbdc566\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"registration_challenges_secret_hash_idx_7dbdc566\"",
+        "sql": "CREATE INDEX \"registration_challenges_secret_hash_idx_7dbdc566\" ON \"public\".\"registration_challenges\" (\"secret_hash\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"registration_challenges_secret_hash_idx_7dbdc566\" exists on \"registration_challenges\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"registration_challenges_secret_hash_idx_7dbdc566\"",
+          "i",
+          "I",
+          "\"public\".\"registration_challenges\"",
+          "btree",
+          "[\"secret_hash\"]"
         ]
       }
     ]
