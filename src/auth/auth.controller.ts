@@ -10,7 +10,11 @@ import {
 import { ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { ResponseMessage } from '../common/decorators/response-message.decorator.js';
-import { ApiConfirmRegistration, ApiRegister } from './auth.swagger.js';
+import {
+  ApiConfirmRegistration,
+  ApiRegister,
+  ApiResendConfirmRegistration,
+} from './auth.swagger.js';
 import {
   ActiveUserResponseDto,
   PendingConfirmationResponseDto,
@@ -20,6 +24,8 @@ import {
   confirmRegistrationSchema,
   type RegisterDto,
   registerSchema,
+  type ResendConfirmationDto,
+  resendConfirmationSchema,
 } from './dto/register.dto.js';
 import { AuthService } from './services/auth.service.js';
 
@@ -56,5 +62,18 @@ export class AuthController {
     confirmRegistrationDto: ConfirmRegistrationDto,
   ): Promise<ActiveUserResponseDto> {
     return this.authService.confirmRegistration(confirmRegistrationDto);
+  }
+
+  @Post('/register/resend')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ResponseMessage('Confirmation token has been resent')
+  @ApiResendConfirmRegistration()
+  async resendConfirmationRegistration(
+    @Body({ schema: resendConfirmationSchema })
+    resendConfirmRegistrationDto: ResendConfirmationDto,
+  ): Promise<PendingConfirmationResponseDto> {
+    return this.authService.resendConfirmationRegistration(
+      resendConfirmRegistrationDto,
+    );
   }
 }

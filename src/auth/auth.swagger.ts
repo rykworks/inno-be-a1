@@ -72,3 +72,37 @@ export const ApiConfirmRegistration = () =>
       ],
     ),
   );
+
+export const ApiResendConfirmRegistration = () =>
+  applyDecorators(
+    ApiOperation({
+      summary: 'Resend confirmation token',
+    }),
+    ApiSuccessResponse(
+      PendingConfirmationResponseDto,
+      HttpStatus.ACCEPTED,
+      'Confirmation token has been resent',
+    ),
+    ApiErrorResponse(
+      HttpStatus.BAD_REQUEST,
+      'No pending registration confirmation found for this email',
+      [
+        {
+          code: AuthErrorCode.INVALID_OR_EXPIRED_CONFIRMATION,
+          field: 'email',
+          message: 'No pending registration confirmation found for this email',
+        },
+      ],
+    ),
+    ApiErrorResponse(
+      HttpStatus.TOO_MANY_REQUESTS,
+      'Too many confirmation resend requests',
+      [
+        {
+          code: AuthErrorCode.RESEND_COOLDOWN_ACTIVE,
+          field: 'email',
+          message: `Please wait 60 seconds before requesting a new confirmation`,
+        },
+      ],
+    ),
+  );

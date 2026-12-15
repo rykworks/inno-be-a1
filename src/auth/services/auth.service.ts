@@ -13,11 +13,13 @@ import {
 import type {
   ConfirmRegistrationDto,
   RegisterDto,
+  ResendConfirmationDto,
 } from '../dto/register.dto.js';
 import {
   ConfirmationAttemptsExceededException,
   ConfirmationDeliveryFailedException,
   InvalidOrExpiredConfirmationException,
+  ResendCooldownException,
   UserAlreadyExistsException,
 } from '../exceptions/auth.exceptions.js';
 import { AuthRepository } from '../repositories/auth.repository.js';
@@ -58,6 +60,33 @@ export class AuthService {
     url.hash = `#token=${rawToken}`;
 
     return url.toString();
+  }
+
+  private async sendConfirmationEmail(
+    email: string,
+    method: RegistrationConfirmationMethod,
+    rawToken: string,
+  ) {
+    const mailPayload: SendRegistrationConfirmationPayload =
+      method === RegistrationConfirmationMethod.Otp
+        ? {
+            to: email,
+            method: RegistrationConfirmationMethod.Otp,
+            code: rawToken,
+            expiresInSeconds: CONFIRMATION_TTL_SECONDS,
+          }
+        : {
+            to: email,
+            method: RegistrationConfirmationMethod.MagicLink,
+            link: this.buildMagicLink(rawToken),
+            expiresInSeconds: CONFIRMATION_TTL_SECONDS,
+          };
+
+    try {
+      await this.mailService.sendRegistrationConfirmation(mailPayload);
+    } catch {
+      throw new ConfirmationDeliveryFailedException();
+    }
   }
 
   async register(
@@ -124,26 +153,7 @@ export class AuthService {
 
     const { user, challenge } = created;
 
-    const mailPayload: SendRegistrationConfirmationPayload =
-      method === RegistrationConfirmationMethod.Otp
-        ? {
-            to: user.email,
-            method: RegistrationConfirmationMethod.Otp,
-            code: rawToken,
-            expiresInSeconds: CONFIRMATION_TTL_SECONDS,
-          }
-        : {
-            to: user.email,
-            method: RegistrationConfirmationMethod.MagicLink,
-            link: this.buildMagicLink(rawToken),
-            expiresInSeconds: CONFIRMATION_TTL_SECONDS,
-          };
-
-    try {
-      await this.mailService.sendRegistrationConfirmation(mailPayload);
-    } catch {
-      throw new ConfirmationDeliveryFailedException();
-    }
+    await this.sendConfirmationEmail(user.email, method, rawToken);
 
     return {
       confirmationRequired: true,
@@ -216,6 +226,71 @@ export class AuthService {
       id: activatedUser.id,
       email: activatedUser.email,
       status: 'active',
+    };
+  }
+
+  async resendConfirmationRegistration(
+    dto: ResendConfirmationDto,
+  ): Promise<PendingConfirmationResponseDto> {
+    const user = await this.authRepo.findUserWithChallengeByEmail(dto.email);
+
+    if (!user || user.status !== 'pending' || !user.registrationChallenge) {
+      throw new InvalidOrExpiredConfirmationException('email');
+    }
+
+    const lastSentAt = new Date(
+      user.registrationChallenge.last_sent_at,
+    ).getTime();
+    const resendAvailableAt = lastSentAt + RESEND_COOLDOWN_SECONDS * 1000;
+    const remainMs = resendAvailableAt - Date.now();
+
+    if (remainMs > 0) {
+      const retryAfter = Math.ceil(remainMs / 1000);
+
+      throw new ResendCooldownException(retryAfter);
+    }
+
+    const confirmationMethod =
+      user.registrationChallenge.method === RegistrationConfirmationMethod.Otp
+        ? RegistrationConfirmationMethod.Otp
+        : RegistrationConfirmationMethod.MagicLink;
+
+    const newRawToken =
+      confirmationMethod === RegistrationConfirmationMethod.Otp
+        ? this.confirmationRegistrationService.generateOtp()
+        : this.confirmationRegistrationService.generateMagicLink();
+
+    const newSecretHash =
+      this.confirmationRegistrationService.hash(newRawToken);
+
+    const newLastSentAt = new Date();
+    const newExpiresAt = new Date(
+      newLastSentAt.getTime() + CONFIRMATION_TTL_SECONDS * 1000,
+    );
+
+    const updatedChallenge = await this.authRepo.refreshRegistrationChallenge({
+      id: user.registrationChallenge.id,
+      method: confirmationMethod,
+      secretHash: newSecretHash,
+      lastSentAt: newLastSentAt,
+      expiresAt: newExpiresAt,
+    });
+
+    if (!updatedChallenge)
+      throw new ResendCooldownException(RESEND_COOLDOWN_SECONDS);
+
+    await this.sendConfirmationEmail(
+      user.email,
+      confirmationMethod,
+      newRawToken,
+    );
+
+    return {
+      confirmationRequired: true,
+      method: confirmationMethod,
+      attemptId: user.registrationChallenge.id,
+      expiresInSeconds: CONFIRMATION_TTL_SECONDS,
+      resendAfterSeconds: RESEND_COOLDOWN_SECONDS,
     };
   }
 }

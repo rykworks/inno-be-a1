@@ -35,12 +35,17 @@ export class ConfirmationDeliveryFailedException extends APIException {
 }
 
 export class InvalidOrExpiredConfirmationException extends APIException {
-  constructor(field: 'token' | 'code') {
+  constructor(field: 'token' | 'code' | 'email') {
+    const message =
+      field === 'email'
+        ? 'No pending registration confirmation found for this email'
+        : `Confirmation ${field} is invalid, expired, or already used`;
+
     super(400, 'Invalid or expired confirmation data', [
       {
         code: AuthErrorCode.INVALID_OR_EXPIRED_CONFIRMATION,
         field,
-        message: `Confirmation ${field} is invalid, expired, or already used`,
+        message,
       },
     ]);
   }

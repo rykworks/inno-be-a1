@@ -19,6 +19,14 @@ interface CreatePendingUserWithChallenge {
   lastSentAt: Date;
 }
 
+interface RefreshRegistrationChallengeParams {
+  id: string;
+  method: ChallengeType;
+  secretHash: string;
+  lastSentAt: Date;
+  expiresAt: Date;
+}
+
 @Injectable()
 export class AuthRepository {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
@@ -132,6 +140,45 @@ export class AuthRepository {
       .update({
         attempts: expectedAttempts + 1,
         ...(shouldConsume ? { consumed_at: new Date() } : {}),
+      });
+  }
+
+  findUserWithChallengeByEmail(email: string) {
+    return this.prisma.db.orm.public.User.select('id', 'email', 'status')
+      .whereUnique({ email })
+      .include('registrationChallenge', (challenge) =>
+        challenge.select(
+          'id',
+          'method',
+          'last_sent_at',
+          'expires_at',
+          'consumed_at',
+        ),
+      )
+      .first();
+  }
+
+  refreshRegistrationChallenge({
+    id,
+    method,
+    secretHash,
+    lastSentAt,
+    expiresAt,
+  }: RefreshRegistrationChallengeParams) {
+    return this.prisma.db.orm.public.RegistrationChallenge.select(
+      'id',
+      'method',
+      'last_sent_at',
+      'expires_at',
+    )
+      .whereUnique({ id })
+      .update({
+        method: method,
+        secret_hash: secretHash,
+        last_sent_at: lastSentAt,
+        expires_at: expiresAt,
+        attempts: 0,
+        consumed_at: null,
       });
   }
 }

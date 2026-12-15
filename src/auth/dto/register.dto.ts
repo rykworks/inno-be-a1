@@ -38,3 +38,7 @@ export const confirmRegistrationSchema = z.union([
 ]);
 
 export type ConfirmRegistrationDto = z.infer<typeof confirmRegistrationSchema>;
+
+export const resendConfirmationSchema = registerSchema.pick({ email: true });
+
+export type ResendConfirmationDto = z.infer<typeof resendConfirmationSchema>;
