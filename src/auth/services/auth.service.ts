@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { isPgUniqueViolation } from '../../common/utils/db-error.util.js';
 import {
@@ -40,6 +40,8 @@ export class AuthService {
     @Inject(MailService) private readonly mailService: MailService,
     @Inject(ConfigService) private readonly configService: ConfigService,
   ) {}
+
+  private readonly logger = new Logger(AuthService.name);
 
   private isConfirmationRequired(): boolean {
     return this.configService.getOrThrow<boolean>(
@@ -84,7 +86,12 @@ export class AuthService {
 
     try {
       await this.mailService.sendRegistrationConfirmation(mailPayload);
+      this.logger.log('Confirmation email sent', { email, method });
     } catch {
+      this.logger.warn('Confirmation email delivery failed', {
+        email,
+        method,
+      });
       throw new ConfirmationDeliveryFailedException();
     }
   }
@@ -107,6 +114,11 @@ export class AuthService {
           status: 'active',
         });
 
+        this.logger.log('User register without confirmation', {
+          userId: user.id,
+          email: user.email,
+        });
+
         return {
           id: user.id,
           email: user.email,
@@ -114,6 +126,9 @@ export class AuthService {
         };
       } catch (error) {
         if (isPgUniqueViolation(error)) {
+          this.logger.warn('Registration rejected: email already exists', {
+            email: dto.email,
+          });
           throw new UserAlreadyExistsException(dto.email);
         }
         throw error;
@@ -146,6 +161,9 @@ export class AuthService {
       });
     } catch (error) {
       if (isPgUniqueViolation(error)) {
+        this.logger.warn('Registration rejected: email already exists', {
+          email: dto.email,
+        });
         throw new UserAlreadyExistsException(dto.email);
       }
       throw error;
@@ -154,6 +172,13 @@ export class AuthService {
     const { user, challenge } = created;
 
     await this.sendConfirmationEmail(user.email, method, rawToken);
+
+    this.logger.log('User register in pending state', {
+      userId: user.id,
+      email: user.email,
+      method,
+      attemptId: challenge.id,
+    });
 
     return {
       confirmationRequired: true,
@@ -181,18 +206,41 @@ export class AuthService {
       : await this.authRepo.findChallengeBySecretHash(incomingHash);
 
     if (!challenge || challenge.method !== expectedMethod) {
+      this.logger.warn('Registration confirmation failed', {
+        method: expectedMethod,
+        attemptId: isOtp ? dto.attemptId : undefined,
+        reason: 'challenge_not_found_or_method_mismatch',
+      });
       throw new InvalidOrExpiredConfirmationException(verificationField);
     }
 
     if (isOtp && challenge.attempts >= MAX_OTP_ATTEMPTS) {
+      this.logger.warn('Registration confirmation blocked', {
+        userId: challenge.user_id,
+        method: expectedMethod,
+        attemptId: challenge.id,
+        reason: 'max_attempts_exceeded',
+      });
       throw new ConfirmationAttemptsExceededException();
     }
 
     if (challenge.consumed_at !== null) {
+      this.logger.warn('Registration confirmation failed', {
+        userId: challenge.user_id,
+        method: expectedMethod,
+        attemptId: challenge.id,
+        reason: 'already_consumed',
+      });
       throw new InvalidOrExpiredConfirmationException(verificationField);
     }
 
     if (challenge.expires_at.getTime() <= Date.now()) {
+      this.logger.warn('Registration confirmation failed', {
+        userId: challenge.user_id,
+        method: expectedMethod,
+        attemptId: challenge.id,
+        reason: 'expired',
+      });
       throw new InvalidOrExpiredConfirmationException(verificationField);
     }
 
@@ -211,7 +259,13 @@ export class AuthService {
           shouldConsume,
         );
       }
-
+      this.logger.warn('Registration confirmation failed', {
+        userId: challenge.user_id,
+        method: expectedMethod,
+        attemptId: challenge.id,
+        attempts: isOtp ? challenge.attempts + 1 : undefined,
+        reason: 'invalid_secret',
+      });
       throw new InvalidOrExpiredConfirmationException(verificationField);
     }
 
@@ -219,8 +273,22 @@ export class AuthService {
       challenge.user_id,
     );
 
-    if (!activatedUser)
+    if (!activatedUser) {
+      this.logger.warn('Registration confirmation failed', {
+        userId: challenge.user_id,
+        method: expectedMethod,
+        attemptId: challenge.id,
+        reason: 'concurrent_consumption',
+      });
       throw new InvalidOrExpiredConfirmationException(verificationField);
+    }
+
+    this.logger.log('Registration confirmed', {
+      userId: activatedUser.id,
+      email: activatedUser.email,
+      method: expectedMethod,
+      attemptId: challenge.id,
+    });
 
     return {
       id: activatedUser.id,
@@ -235,6 +303,10 @@ export class AuthService {
     const user = await this.authRepo.findUserWithChallengeByEmail(dto.email);
 
     if (!user || user.status !== 'pending' || !user.registrationChallenge) {
+      this.logger.warn('Confirmation resend rejected', {
+        email: dto.email,
+        reason: 'no_pending_registration',
+      });
       throw new InvalidOrExpiredConfirmationException('email');
     }
 
@@ -246,6 +318,13 @@ export class AuthService {
 
     if (remainMs > 0) {
       const retryAfter = Math.ceil(remainMs / 1000);
+
+      this.logger.warn('Confirmation resend rejected', {
+        userId: user.id,
+        email: user.email,
+        retryAfterSeconds: retryAfter,
+        reason: 'cooldown_active',
+      });
 
       throw new ResendCooldownException(retryAfter);
     }
@@ -284,6 +363,13 @@ export class AuthService {
       confirmationMethod,
       newRawToken,
     );
+
+    this.logger.log('Registration confirmation resent', {
+      userId: user.id,
+      email: user.email,
+      method: confirmationMethod,
+      attemptId: updatedChallenge.id,
+    });
 
     return {
       confirmationRequired: true,
