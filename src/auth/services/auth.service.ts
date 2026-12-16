@@ -102,6 +102,9 @@ export class AuthService {
     const existingUser = await this.authRepo.findUserByEmail(dto.email);
 
     if (existingUser) {
+      this.logger.warn('Registration rejected: email already exists', {
+        email: dto.email,
+      });
       throw new UserAlreadyExistsException(dto.email);
     }
     const passwordHash = await this.passwordService.hash(dto.password);
@@ -355,8 +358,15 @@ export class AuthService {
       expiresAt: newExpiresAt,
     });
 
-    if (!updatedChallenge)
+    if (!updatedChallenge) {
+      this.logger.warn('Confirmation resend rejected', {
+        userId: user.id,
+        email: user.email,
+        retryAfterSeconds: RESEND_COOLDOWN_SECONDS,
+        reason: 'cooldown_active',
+      });
       throw new ResendCooldownException(RESEND_COOLDOWN_SECONDS);
+    }
 
     await this.sendConfirmationEmail(
       user.email,
