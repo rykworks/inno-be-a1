@@ -19,7 +19,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
   imports: [
     ConfigModule.forRoot({ validate, isGlobal: true }),
     ThrottlerModule.forRootAsync({
-      imports: [ConfigService],
+      imports: [ConfigModule],
+      inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
         errorMessage: 'Too many requests, please try again later',
         throttlers: [
