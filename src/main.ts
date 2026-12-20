@@ -2,7 +2,6 @@ import { ConsoleLogger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule, ObserveInstrument } from './app.module.js';
-import { createSchemaValidationPipe } from './config/schema-validation.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
@@ -23,7 +22,6 @@ async function bootstrap() {
   });
 
   app.enableShutdownHooks();
-  app.useGlobalPipes(createSchemaValidationPipe());
 
   const config = new DocumentBuilder()
     .setTitle('BE A1 API')
