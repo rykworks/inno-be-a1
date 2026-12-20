@@ -8,7 +8,6 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
     instrument: ObserveInstrument,
     logger: new ConsoleLogger({
-      json: true,
       redact: [
         'password',
         'passwordhash',
