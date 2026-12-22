@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
     branches: [main]
 
@@ -11,6 +12,37 @@ jobs:
     strategy:
       matrix:
         node-version: [24]
+
+    services:
+      postgres:
+        image: postgres:19-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: inno_be_a1_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d inno_be_a1_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=5
+
+    env:
+      OBSERVE_APP_KEY: 'ci-test-observe-key'
+      OBSERVE_APP_SECRET: 'ci-test-observe-secret'
+      PORT: '3000'
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/inno_be_a1_test'
+      REGISTRATION_CONFIRMATION_REQUIRED: 'true'
+      REGISTRATION_CONFIRMATION_METHOD: 'otp'
+      REGISTRATION_RATE_LIMIT: '1000'
+      SMTP_HOST: 'localhost'
+      SMTP_PORT: '1025'
+      SMTP_FROM: 'noreply@example.com'
+      RATE_LIMIT_TTL_SECONDS: '60'
+      RATE_LIMIT_MAX: '1000'
+      APP_URL: 'http://localhost:3000'
+      HMAC_SECRET: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
 
     steps:
       - name: Checkout repository
@@ -31,3 +63,12 @@ jobs:
 
       - name: Build Project
         run: pnpm run build
+
+      - name: Run Unit Tests
+        run: pnpm run test
+
+      - name: Apply Database Migrations
+        run: pnpm run db:migrate
+
+      - name: Run E2E Tests
+        run: pnpm run test:e2e
