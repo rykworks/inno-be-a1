@@ -31,12 +31,6 @@ interface RefreshRegistrationChallengeParams {
 export class AuthRepository {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
-  findUserById(id: string) {
-    return this.prisma.db.orm.public.User.select('id', 'email', 'status')
-      .whereUnique({ id })
-      .first();
-  }
-
   findUserByEmail(email: string) {
     return this.prisma.db.orm.public.User.select('id', 'email', 'status')
       .whereUnique({ email })

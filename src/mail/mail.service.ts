@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import nodemailer, { Transporter } from 'nodemailer';
+import type { Transporter } from 'nodemailer';
+
+export const MAIL_TRANSPORTER = Symbol('MAIL_TRANSPORTER');
 
 export type SendRegistrationConfirmationPayload =
   | {
@@ -18,21 +20,13 @@ export type SendRegistrationConfirmationPayload =
 
 @Injectable()
 export class MailService {
-  private readonly transporter: Transporter;
   private readonly from: string;
 
   constructor(
     @Inject(ConfigService) private readonly configService: ConfigService,
+    @Inject(MAIL_TRANSPORTER) private readonly transporter: Transporter,
   ) {
-    const host = this.configService.getOrThrow<string>('SMTP_HOST');
-    const port = Number(this.configService.getOrThrow<number>('SMTP_PORT'));
-
     this.from = this.configService.getOrThrow<string>('SMTP_FROM');
-
-    this.transporter = nodemailer.createTransport({
-      host,
-      port,
-    });
   }
 
   async sendRegistrationConfirmation(
