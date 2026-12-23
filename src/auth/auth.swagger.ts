@@ -4,11 +4,26 @@ import {
   ApiErrorResponse,
   ApiSuccessResponse,
 } from '../common/decorators/api-response.decorator.js';
+import { RateLimitErrorCode } from '../common/exceptions/rate-limit.exception.js';
 import {
   ActiveUserResponseDto,
   PendingConfirmationResponseDto,
 } from './dto/auth-responses.dto.js';
 import { AuthErrorCode } from './exceptions/auth.exceptions.js';
+
+const ApiConfirmationDeliveryFailedResponse = () =>
+  ApiErrorResponse(
+    HttpStatus.SERVICE_UNAVAILABLE,
+    'Failed to send confirmation email',
+    [
+      {
+        code: AuthErrorCode.CONFIRMATION_DELIVERY_FAILED,
+        field: 'email',
+        message:
+          'Account is saved in pending state, but confirmation email could not be delivered. Try resending later',
+      },
+    ],
+  );
 
 export const ApiRegister = () =>
   applyDecorators(
@@ -37,6 +52,14 @@ export const ApiRegister = () =>
         message: 'Password must contain at least 8 characters',
       },
     ]),
+    ApiErrorResponse(HttpStatus.TOO_MANY_REQUESTS, 'Too many requests', [
+      {
+        code: RateLimitErrorCode.RATE_LIMIT_EXCEEDED,
+        field: 'general',
+        message: 'Too many requests, please try again in 60 seconds',
+      },
+    ]),
+    ApiConfirmationDeliveryFailedResponse(),
   );
 
 export const ApiConfirmRegistration = () =>
@@ -105,4 +128,5 @@ export const ApiResendConfirmRegistration = () =>
         },
       ],
     ),
+    ApiConfirmationDeliveryFailedResponse(),
   );
