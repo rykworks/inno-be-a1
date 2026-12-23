@@ -509,35 +509,105 @@ describe('AuthService', () => {
       ).rejects.toThrow(InvalidOrExpiredConfirmationException);
     });
 
-    it.for([
-      { currentAttempts: 1, shouldConsume: false },
-      { currentAttempts: MAX_OTP_ATTEMPTS - 1, shouldConsume: true },
-    ])(
-      'increment attempts (shouldConsume=$shouldConsume) when OTP is wrong',
-      async ({ currentAttempts, shouldConsume }) => {
-        confirmationServiceMock.hash.mockReturnValue(SECRET_WRONG_HASH);
-        authRepoMock.findChallengeById.mockResolvedValue(
-          makeChallenge({ attempts: currentAttempts }),
-        );
-        confirmationServiceMock.verifyHash.mockReturnValue(false);
+    it('atomically increments attempts when OTP is wrong', async () => {
+      confirmationServiceMock.hash.mockReturnValue(SECRET_WRONG_HASH);
+      authRepoMock.findChallengeById.mockResolvedValue(
+        makeChallenge({ attempts: 1 }),
+      );
+      confirmationServiceMock.verifyHash.mockReturnValue(false);
+      authRepoMock.incrementChallengeAttempt.mockResolvedValue({
+        id: 'attempt-1',
+        attempts: 2,
+        consumed_at: null,
+      });
 
-        await expect(
-          service.confirmRegistration({
-            attemptId: 'attempt-1',
-            code: SECRET_WRONG_OTP,
+      await expect(
+        service.confirmRegistration({
+          attemptId: 'attempt-1',
+          code: SECRET_WRONG_OTP,
+        }),
+      ).rejects.toThrow(InvalidOrExpiredConfirmationException);
+      expect(authRepoMock.incrementChallengeAttempt).toHaveBeenCalledWith(
+        'attempt-1',
+        MAX_OTP_ATTEMPTS,
+      );
+      logger.assertLogged({
+        level: 'warn',
+        context: AuthService.name,
+        message: 'Registration confirmation failed',
+        params: {
+          userId: 'user-1',
+          method: RegistrationConfirmationMethod.Otp,
+          attemptId: 'attempt-1',
+          attempts: 2,
+          reason: 'invalid_secret',
+        },
+      });
+
+      expect(authRepoMock.activateUserAndConsumeAttempt).not.toHaveBeenCalled();
+    });
+    it('blocks wrong OTP when concurrent attempts exhaust the limit', async () => {
+      confirmationServiceMock.hash.mockReturnValue(SECRET_WRONG_HASH);
+      authRepoMock.findChallengeById
+        .mockResolvedValueOnce(makeChallenge())
+        .mockResolvedValueOnce(
+          makeChallenge({
+            attempts: MAX_OTP_ATTEMPTS,
+            consumed_at: FIXED_NOW,
           }),
-        ).rejects.toThrow(InvalidOrExpiredConfirmationException);
-        expect(authRepoMock.incrementChallengeAttempt).toHaveBeenCalledWith(
-          'attempt-1',
-          currentAttempts,
-          shouldConsume,
         );
+      confirmationServiceMock.verifyHash.mockReturnValue(false);
+      authRepoMock.incrementChallengeAttempt.mockResolvedValue(null);
 
-        expect(
-          authRepoMock.activateUserAndConsumeAttempt,
-        ).not.toHaveBeenCalled();
-      },
-    );
+      await expect(
+        service.confirmRegistration({
+          attemptId: 'attempt-1',
+          code: SECRET_WRONG_OTP,
+        }),
+      ).rejects.toThrow(ConfirmationAttemptsExceededException);
+
+      expect(authRepoMock.findChallengeById).toHaveBeenCalledTimes(2);
+      logger.assertLogged({
+        level: 'warn',
+        context: AuthService.name,
+        message: 'Registration confirmation blocked',
+        params: {
+          userId: 'user-1',
+          method: RegistrationConfirmationMethod.Otp,
+          attemptId: 'attempt-1',
+          reason: 'max_attempts_exceeded',
+        },
+      });
+    });
+
+    it('rejects wrong OTP when a concurrent request consumed the challenge', async () => {
+      confirmationServiceMock.hash.mockReturnValue(SECRET_WRONG_HASH);
+      authRepoMock.findChallengeById
+        .mockResolvedValueOnce(makeChallenge())
+        .mockResolvedValueOnce(makeChallenge({ consumed_at: FIXED_NOW }));
+      confirmationServiceMock.verifyHash.mockReturnValue(false);
+      authRepoMock.incrementChallengeAttempt.mockResolvedValue(null);
+
+      await expect(
+        service.confirmRegistration({
+          attemptId: 'attempt-1',
+          code: SECRET_WRONG_OTP,
+        }),
+      ).rejects.toThrow(InvalidOrExpiredConfirmationException);
+
+      expect(authRepoMock.findChallengeById).toHaveBeenCalledTimes(2);
+      logger.assertLogged({
+        level: 'warn',
+        context: AuthService.name,
+        message: 'Registration confirmation failed',
+        params: {
+          userId: 'user-1',
+          method: RegistrationConfirmationMethod.Otp,
+          attemptId: 'attempt-1',
+          reason: 'concurrent_attempt_update',
+        },
+      });
+    });
   });
 
   describe('resendConfirmationRegister', () => {

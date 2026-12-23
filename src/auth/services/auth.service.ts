@@ -254,19 +254,49 @@ export class AuthService {
 
     if (!isVerified) {
       if (isOtp) {
-        const shouldConsume = challenge.attempts + 1 >= MAX_OTP_ATTEMPTS;
-
-        await this.authRepo.incrementChallengeAttempt(
+        const updatedChallenge = await this.authRepo.incrementChallengeAttempt(
           challenge.id,
-          challenge.attempts,
-          shouldConsume,
+          MAX_OTP_ATTEMPTS,
         );
+
+        if (!updatedChallenge) {
+          const latestChallenge = await this.authRepo.findChallengeById(
+            challenge.id,
+          );
+
+          if (latestChallenge && latestChallenge.attempts >= MAX_OTP_ATTEMPTS) {
+            this.logger.warn('Registration confirmation blocked', {
+              userId: challenge.user_id,
+              method: expectedMethod,
+              attemptId: challenge.id,
+              reason: 'max_attempts_exceeded',
+            });
+            throw new ConfirmationAttemptsExceededException();
+          }
+
+          this.logger.warn('Registration confirmation failed', {
+            userId: challenge.user_id,
+            method: expectedMethod,
+            attemptId: challenge.id,
+            reason: 'concurrent_attempt_update',
+          });
+          throw new InvalidOrExpiredConfirmationException(verificationField);
+        }
+
+        this.logger.warn('Registration confirmation failed', {
+          userId: challenge.user_id,
+          method: expectedMethod,
+          attemptId: challenge.id,
+          attempts: updatedChallenge.attempts,
+          reason: 'invalid_secret',
+        });
+        throw new InvalidOrExpiredConfirmationException(verificationField);
       }
+
       this.logger.warn('Registration confirmation failed', {
         userId: challenge.user_id,
         method: expectedMethod,
         attemptId: challenge.id,
-        attempts: isOtp ? challenge.attempts + 1 : undefined,
         reason: 'invalid_secret',
       });
       throw new InvalidOrExpiredConfirmationException(verificationField);

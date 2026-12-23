@@ -121,20 +121,31 @@ export class AuthRepository {
       .first();
   }
 
-  incrementChallengeAttempt(
+  async incrementChallengeAttempt(
     id: string,
-    expectedAttempts: number,
-    shouldConsume = false,
-  ) {
-    return this.prisma.db.orm.public.RegistrationChallenge.select(
-      'id',
-      'attempts',
-    )
-      .where({ id, attempts: expectedAttempts, consumed_at: null })
-      .update({
-        attempts: expectedAttempts + 1,
-        ...(shouldConsume ? { consumed_at: new Date() } : {}),
-      });
+    maxAttempts: number,
+  ): Promise<{
+    id: string;
+    attempts: number;
+    consumed_at: Date | null;
+  } | null> {
+    const updated =
+      await this.prisma.db.orm.public.RegistrationChallenge.select(
+        'id',
+        'attempts',
+        'consumed_at',
+      )
+        .where({ id, consumed_at: null })
+        .where((challenge) => challenge.attempts.lt(maxAttempts))
+        .updateAll((challenge, { fns }) => ({
+          attempts: fns.raw`${challenge.attempts} + 1`.returns('pg/int4@1'),
+          consumed_at:
+            fns.raw`CASE WHEN ${challenge.attempts} + 1 >= ${maxAttempts} THEN now() ELSE NULL END`.returns(
+              'pg/timestamptz-date@1',
+            ),
+        }));
+
+    return updated[0] ?? null;
   }
 
   findUserWithChallengeByEmail(email: string) {

@@ -591,6 +591,40 @@ describe('AuthController (e2e)', () => {
       );
     });
 
+    it('counts concurrent wrong OTP attempts and blocks the challenge at the limit', async () => {
+      const { attemptId, code } = await registerPendingUserWithOtp();
+      const wrongOtpCode = getWrongOtp(code);
+
+      const responses = await Promise.all(
+        Array.from({ length: 10 }, () =>
+          request(app.getHttpServer())
+            .post('/auth/register/confirm')
+            .send({ attemptId, code: wrongOtpCode }),
+        ),
+      );
+
+      const badRequests = responses.filter((res) => res.status === 400);
+      const rateLimited = responses.filter((res) => res.status === 429);
+
+      expect(badRequests).toHaveLength(5);
+      expect(rateLimited).toHaveLength(5);
+
+      const challenge = await prisma.db.orm.public.RegistrationChallenge.select(
+        'attempts',
+        'consumed_at',
+      )
+        .whereUnique({ id: attemptId })
+        .first();
+
+      expect(challenge?.attempts).toBe(5);
+      expect(challenge?.consumed_at).toEqual(expect.any(Date));
+
+      await request(app.getHttpServer())
+        .post('/auth/register/confirm')
+        .send({ attemptId, code })
+        .expect(429);
+    });
+
     it('returns 400 for non-existing attemptId', async () => {
       const { code } = await registerPendingUserWithOtp();
 
@@ -692,7 +726,7 @@ describe('AuthController (e2e)', () => {
       expect(mailbox.sent).toHaveLength(0);
     });
 
-    it('it return 400, if user is already activated', async () => {
+    it('returns 400, if user is already activated', async () => {
       const { attemptId, code } = await registerPendingUserWithOtp();
 
       await request(app.getHttpServer())
@@ -701,7 +735,7 @@ describe('AuthController (e2e)', () => {
           attemptId,
           code,
         })
-        .expect(400);
+        .expect(200);
 
       const result = await request(app.getHttpServer())
         .post('/auth/register/resend')
