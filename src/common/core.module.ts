@@ -1,11 +1,12 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
-import { seconds, ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { seconds, ThrottlerModule } from '@nestjs/throttler';
 import { validate } from '../config/env.validate.js';
 import { createSchemaValidationPipe } from '../config/schema-validation.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { GlobalExceptionFilter } from './filters/global-exception.filter.js';
+import { RateLimitGuard } from './guards/rate-limit.guard.js';
 import { TransformInterceptor } from './interceptors/transform.interceptor.js';
 
 @Module({
@@ -21,7 +22,16 @@ import { TransformInterceptor } from './interceptors/transform.interceptor.js';
             ttl: seconds(
               Number(config.getOrThrow<number>('RATE_LIMIT_TTL_SECONDS')),
             ),
-            limit: Number(config.getOrThrow('RATE_LIMIT_MAX')),
+            limit: (context) => {
+              const handlerName = context.getHandler().name;
+              const limitKey =
+                handlerName === 'register' ||
+                handlerName === 'resendConfirmationRegistration'
+                  ? 'REGISTRATION_RATE_LIMIT'
+                  : 'RATE_LIMIT_MAX';
+
+              return Number(config.getOrThrow<number>(limitKey));
+            },
           },
         ],
       }),
@@ -41,10 +51,10 @@ import { TransformInterceptor } from './interceptors/transform.interceptor.js';
       provide: APP_INTERCEPTOR,
       useClass: TransformInterceptor,
     },
-    ThrottlerGuard,
+    RateLimitGuard,
     {
       provide: APP_GUARD,
-      useExisting: ThrottlerGuard,
+      useExisting: RateLimitGuard,
     },
   ],
 })

@@ -11,11 +11,11 @@ const envSchema = z.object({
   }),
   REGISTRATION_CONFIRMATION_METHOD: z.enum(['otp', 'magic_link']),
   REGISTRATION_RATE_LIMIT: z.coerce.number().int().min(1),
+  RATE_LIMIT_MAX: z.coerce.number().int().positive(),
   SMTP_HOST: z.string().min(1),
   SMTP_PORT: z.coerce.number().int().min(1),
   SMTP_FROM: z.email(),
   RATE_LIMIT_TTL_SECONDS: z.coerce.number().int().positive(),
-  RATE_LIMIT_MAX: z.coerce.number().int().positive(),
   APP_URL: z.url(),
   HMAC_SECRET: z.string().min(64),
 });

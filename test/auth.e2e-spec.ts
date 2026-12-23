@@ -1,6 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
+import { ThrottlerStorage, ThrottlerStorageService } from '@nestjs/throttler';
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import request from 'supertest';
@@ -13,6 +14,7 @@ import {
 import { AuthErrorCode } from '../src/auth/exceptions/auth.exceptions.js';
 import { CoreModule } from '../src/common/core.module.js';
 import { ApiResponse } from '../src/common/dto/api-response.dto.js';
+import { RateLimitErrorCode } from '../src/common/exceptions/rate-limit.exception.js';
 import {
   MailService,
   SendRegistrationConfirmationPayload,
@@ -105,6 +107,7 @@ describe('AuthController (e2e)', () => {
   let app: INestApplication<Server>;
   let prisma: PrismaService;
   let configService: ConfigService;
+  let throttlerStorage: ThrottlerStorageService;
   const mailbox = new FakeMailService();
 
   async function cleanDb() {
@@ -151,6 +154,7 @@ describe('AuthController (e2e)', () => {
 
     prisma = app.get(PrismaService);
     configService = app.get(ConfigService);
+    throttlerStorage = app.get<ThrottlerStorageService>(ThrottlerStorage);
   });
 
   beforeEach(async () => {
@@ -163,6 +167,9 @@ describe('AuthController (e2e)', () => {
       'REGISTRATION_CONFIRMATION_METHOD',
       RegistrationConfirmationMethod.Otp,
     );
+    configService.set('REGISTRATION_RATE_LIMIT', 1000);
+    configService.set('RATE_LIMIT_MAX', 1000);
+    throttlerStorage.onApplicationShutdown();
 
     await cleanDb();
   });
@@ -286,6 +293,37 @@ describe('AuthController (e2e)', () => {
         }),
       );
       expect(mailbox.sendRegistrationConfirmation).not.toHaveBeenCalled();
+    });
+
+    it('returns 429 with RATE_LIMIT_EXCEEDED after the configured registration limit', async () => {
+      configService.set('REGISTRATION_RATE_LIMIT', 2);
+
+      for (const email of ['first@example.com', 'second@example.com']) {
+        await request(app.getHttpServer())
+          .post('/auth/register')
+          .send({ email, password: USER_PASSWORD })
+          .expect(202);
+      }
+
+      const result = await request(app.getHttpServer())
+        .post('/auth/register')
+        .send({ email: 'third@example.com', password: USER_PASSWORD })
+        .expect(429);
+
+      const body = getBody<null>(result);
+
+      expect(body).toMatchObject({
+        status: 'error',
+        code: 429,
+        message: 'Too many requests',
+        data: null,
+      });
+      expect(body.errors).toContainEqual(
+        expect.objectContaining({
+          code: RateLimitErrorCode.RATE_LIMIT_EXCEEDED,
+        }),
+      );
+      expect(mailbox.sendRegistrationConfirmation).toHaveBeenCalledTimes(2);
     });
 
     it('returns 409 if email is already taken', async () => {
@@ -668,6 +706,40 @@ describe('AuthController (e2e)', () => {
       );
 
       expect(mailbox.sent).toHaveLength(1);
+    });
+
+    it('returns 429 with RATE_LIMIT_EXCEEDED after the resend limit', async () => {
+      const { attemptId } = await registerPendingUserWithOtp();
+      configService.set('REGISTRATION_RATE_LIMIT', 1);
+
+      await prisma.db.orm.public.RegistrationChallenge.select('id')
+        .whereUnique({ id: attemptId })
+        .update({ last_sent_at: new Date(Date.now() - 61000) });
+
+      await request(app.getHttpServer())
+        .post('/auth/register/resend')
+        .send({ email: USER_EMAIL })
+        .expect(202);
+
+      const result = await request(app.getHttpServer())
+        .post('/auth/register/resend')
+        .send({ email: USER_EMAIL })
+        .expect(429);
+
+      const body = getBody<null>(result);
+
+      expect(body).toMatchObject({
+        status: 'error',
+        code: 429,
+        message: 'Too many requests',
+        data: null,
+      });
+      expect(body.errors).toContainEqual(
+        expect.objectContaining({
+          code: RateLimitErrorCode.RATE_LIMIT_EXCEEDED,
+        }),
+      );
+      expect(mailbox.sendRegistrationConfirmation).toHaveBeenCalledTimes(2);
     });
 
     it('returns 200 after cooldown, resets challenge state, invalidtes OTP and confirms with new OTP', async () => {
