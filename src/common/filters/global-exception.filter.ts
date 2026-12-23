@@ -4,16 +4,21 @@ import {
   ExceptionFilter,
   HttpException,
   HttpStatus,
+  Logger,
 } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { ApiErrorDetail } from '../dto/api-response.dto.js';
 import { APIException } from '../exceptions/api.exception.js';
 import { createResponse } from '../utils/create-response.util.js';
 
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
+  private readonly logger = new Logger(GlobalExceptionFilter.name);
+
   catch(exception: unknown, host: ArgumentsHost) {
-    const response = host.switchToHttp().getResponse<Response>();
+    const http = host.switchToHttp();
+    const request = http.getRequest<Request>();
+    const response = http.getResponse<Response>();
 
     const code =
       exception instanceof HttpException
@@ -22,6 +27,18 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
     const message = this.getMessage(exception);
     const errors = this.getErrors(exception, code, message);
+    const logData = {
+      method: request.method,
+      path: request.path,
+      statusCode: code,
+      errorCodes: [...new Set(errors.map((error) => error.code))],
+    };
+
+    if (code >= HttpStatus.INTERNAL_SERVER_ERROR) {
+      this.logger.error('Request failed', logData);
+    } else {
+      this.logger.warn('Request rejected', logData);
+    }
 
     const errorResponse = createResponse('error', code, message, null, errors);
 

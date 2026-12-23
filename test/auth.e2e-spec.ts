@@ -1,6 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Test } from '@nestjs/testing';
+import { CapturingLogger, Test } from '@nestjs/testing';
 import { ThrottlerStorage, ThrottlerStorageService } from '@nestjs/throttler';
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
@@ -15,6 +15,7 @@ import { AuthErrorCode } from '../src/auth/exceptions/auth.exceptions.js';
 import { CoreModule } from '../src/common/core.module.js';
 import { ApiResponse } from '../src/common/dto/api-response.dto.js';
 import { RateLimitErrorCode } from '../src/common/exceptions/rate-limit.exception.js';
+import { GlobalExceptionFilter } from '../src/common/filters/global-exception.filter.js';
 import {
   MailService,
   SendRegistrationConfirmationPayload,
@@ -109,6 +110,7 @@ describe('AuthController (e2e)', () => {
   let configService: ConfigService;
   let throttlerStorage: ThrottlerStorageService;
   const mailbox = new FakeMailService();
+  const logger = new CapturingLogger();
 
   async function cleanDb() {
     await prisma.db.transaction(async (tx) => {
@@ -147,6 +149,7 @@ describe('AuthController (e2e)', () => {
     })
       .overrideProvider(MailService)
       .useValue(mailbox)
+      .setLogger(logger)
       .compile();
 
     app = moduleRef.createNestApplication<INestApplication<Server>>();
@@ -161,6 +164,7 @@ describe('AuthController (e2e)', () => {
     vi.resetAllMocks();
 
     mailbox.clear();
+    logger.clear();
 
     configService.set('REGISTRATION_CONFIRMATION_REQUIRED', true);
     configService.set(
@@ -169,6 +173,7 @@ describe('AuthController (e2e)', () => {
     );
     configService.set('REGISTRATION_RATE_LIMIT', 1000);
     configService.set('RATE_LIMIT_MAX', 1000);
+    // reset in-memory rate-limit counters between tests
     throttlerStorage.onApplicationShutdown();
 
     await cleanDb();
@@ -293,6 +298,17 @@ describe('AuthController (e2e)', () => {
         }),
       );
       expect(mailbox.sendRegistrationConfirmation).not.toHaveBeenCalled();
+      logger.assertLogged({
+        level: 'warn',
+        context: GlobalExceptionFilter.name,
+        message: 'Request rejected',
+        params: {
+          method: 'POST',
+          path: '/auth/register',
+          statusCode: 400,
+          errorCodes: ['VALIDATION_ERROR'],
+        },
+      });
     });
 
     it('returns 429 with RATE_LIMIT_EXCEEDED after the configured registration limit', async () => {
@@ -324,6 +340,17 @@ describe('AuthController (e2e)', () => {
         }),
       );
       expect(mailbox.sendRegistrationConfirmation).toHaveBeenCalledTimes(2);
+      logger.assertLogged({
+        level: 'warn',
+        context: GlobalExceptionFilter.name,
+        message: 'Request rejected',
+        params: {
+          method: 'POST',
+          path: '/auth/register',
+          statusCode: 429,
+          errorCodes: [RateLimitErrorCode.RATE_LIMIT_EXCEEDED],
+        },
+      });
     });
 
     it('returns 409 if email is already taken', async () => {
@@ -375,7 +402,7 @@ describe('AuthController (e2e)', () => {
       expect(mailbox.sent).toHaveLength(1);
     });
 
-    it('return 503 and keeps user pending if email delivery fails', async () => {
+    it('returns 503 and keeps user pending if email delivery fails', async () => {
       mailbox.failNext();
 
       const result = await request(app.getHttpServer())
@@ -395,6 +422,17 @@ describe('AuthController (e2e)', () => {
           code: AuthErrorCode.CONFIRMATION_DELIVERY_FAILED,
         }),
       );
+      logger.assertLogged({
+        level: 'error',
+        context: GlobalExceptionFilter.name,
+        message: 'Request failed',
+        params: {
+          method: 'POST',
+          path: '/auth/register',
+          statusCode: 503,
+          errorCodes: [AuthErrorCode.CONFIRMATION_DELIVERY_FAILED],
+        },
+      });
 
       await request(app.getHttpServer())
         .post('/auth/register')
@@ -434,7 +472,8 @@ describe('AuthController (e2e)', () => {
 
       const result = await request(app.getHttpServer())
         .post('/auth/register/confirm')
-        .send({ attemptId, code });
+        .send({ attemptId, code })
+        .expect(200);
 
       const body = getBody<ActiveUserResponseDto>(result);
 
@@ -656,10 +695,13 @@ describe('AuthController (e2e)', () => {
     it('it return 400, if user is already activated', async () => {
       const { attemptId, code } = await registerPendingUserWithOtp();
 
-      await request(app.getHttpServer()).post('/auth/register/confirm').send({
-        attemptId,
-        code,
-      });
+      await request(app.getHttpServer())
+        .post('/auth/register/confirm')
+        .send({
+          attemptId,
+          code,
+        })
+        .expect(400);
 
       const result = await request(app.getHttpServer())
         .post('/auth/register/resend')
@@ -742,7 +784,7 @@ describe('AuthController (e2e)', () => {
       expect(mailbox.sendRegistrationConfirmation).toHaveBeenCalledTimes(2);
     });
 
-    it('returns 200 after cooldown, resets challenge state, invalidtes OTP and confirms with new OTP', async () => {
+    it('returns 202 after cooldown, resets challenge state, invalidates OTP and confirms with new OTP', async () => {
       const { attemptId, code: oldCode } = await registerPendingUserWithOtp();
 
       await prisma.db.orm.public.RegistrationChallenge.select('id')
@@ -790,9 +832,9 @@ describe('AuthController (e2e)', () => {
         .send({ attemptId, code: newCode })
         .expect(200);
 
-      const confirmedResutBody = getBody<ActiveUserResponseDto>(confirmResult);
+      const confirmedResultBody = getBody<ActiveUserResponseDto>(confirmResult);
 
-      expect(confirmedResutBody).toMatchObject({
+      expect(confirmedResultBody).toMatchObject({
         status: 'success',
         code: 200,
         data: {
