@@ -137,13 +137,6 @@ describe('AuthController (e2e)', () => {
   }
 
   beforeAll(async () => {
-    const dbUrl = process.env['DATABASE_URL'] ?? '';
-    if (!dbUrl.includes('_test')) {
-      throw new Error(
-        `Unsafe DATABASE_URL for E2E tests (expected "_test"): ${dbUrl}`,
-      );
-    }
-
     const moduleRef = await Test.createTestingModule({
       imports: [CoreModule, AuthModule],
     })
@@ -152,11 +145,19 @@ describe('AuthController (e2e)', () => {
       .setLogger(logger)
       .compile();
 
+    configService = moduleRef.get(ConfigService);
+
+    const dbUrl = configService.getOrThrow<string>('DATABASE_URL');
+    if (!dbUrl.includes('_test')) {
+      throw new Error(
+        `Unsafe DATABASE_URL for E2E tests (expected "_test"): ${dbUrl}`,
+      );
+    }
+
     app = moduleRef.createNestApplication<INestApplication<Server>>();
     await app.init();
 
     prisma = app.get(PrismaService);
-    configService = app.get(ConfigService);
     throttlerStorage = app.get<ThrottlerStorageService>(ThrottlerStorage);
   });
 
