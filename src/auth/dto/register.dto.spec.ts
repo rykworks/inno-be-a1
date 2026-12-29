@@ -25,7 +25,7 @@ describe('Auth Zod schemas', () => {
       { reason: 'shorter than 8 charactes', password: 'Pass1' },
       { reason: 'longer than 128 characters', password: `${'a'.repeat(128)}1` },
       { reason: 'missing digits', password: 'onlyletters' },
-      { reason: 'missing letters', password: '1234567' },
+      { reason: 'missing letters', password: '12345678' },
     ])('rejects password with $reason', ({ password }) => {
       const result = registerSchema.safeParse({
         email: 'test@example.com',

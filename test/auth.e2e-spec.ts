@@ -136,6 +136,27 @@ describe('AuthController (e2e)', () => {
     return { attemptId, code };
   }
 
+  async function registerPendingUserWithMagicLink(email = USER_EMAIL) {
+    configService.set(
+      'REGISTRATION_CONFIRMATION_METHOD',
+      RegistrationConfirmationMethod.MagicLink,
+    );
+
+    const result = await request(app.getHttpServer())
+      .post('/auth/register')
+      .send({
+        email,
+        password: USER_PASSWORD,
+      })
+      .expect(202);
+
+    const body = getBody<PendingConfirmationResponseDto>(result);
+    const attemptId = body.data.attemptId;
+    const token = mailbox.lastMagicLinkToken(email);
+
+    return { result, body, attemptId, token };
+  }
+
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [CoreModule, AuthModule],
@@ -882,18 +903,11 @@ describe('AuthController (e2e)', () => {
 
   describe('POST /auth/register -- magic link registration flow', () => {
     it('registers, confirms via magic link token', async () => {
-      configService.set(
-        'REGISTRATION_CONFIRMATION_METHOD',
-        RegistrationConfirmationMethod.MagicLink,
-      );
-
-      const registerResult = await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({ email: USER_EMAIL, password: USER_PASSWORD })
-        .expect(202);
-
-      const registerBody =
-        getBody<PendingConfirmationResponseDto>(registerResult);
+      const {
+        result: registerResult,
+        body: registerBody,
+        token,
+      } = await registerPendingUserWithMagicLink();
 
       expect(registerBody).toMatchObject({
         status: 'success',
@@ -909,7 +923,6 @@ describe('AuthController (e2e)', () => {
       });
 
       expect(mailbox.sent).toHaveLength(1);
-      const token = mailbox.lastMagicLinkToken(USER_EMAIL);
       expect(token.length).toBeGreaterThan(0);
       expect(registerResult.text).not.toContain(token);
 
@@ -943,6 +956,85 @@ describe('AuthController (e2e)', () => {
           code: AuthErrorCode.INVALID_OR_EXPIRED_CONFIRMATION,
         }),
       );
+    });
+
+    it('returns 400 when magic link is expired', async () => {
+      const { attemptId, token } = await registerPendingUserWithMagicLink();
+
+      await prisma.db.orm.public.RegistrationChallenge.select('id')
+        .whereUnique({ id: attemptId })
+        .update({ expires_at: new Date(Date.now() - 1000) });
+
+      const result = await request(app.getHttpServer())
+        .post('/auth/register/confirm')
+        .send({ token })
+        .expect(400);
+
+      const body = getBody<null>(result);
+
+      expect(body).toMatchObject({
+        status: 'error',
+        code: 400,
+        data: null,
+      });
+      expect(body.errors).toContainEqual(
+        expect.objectContaining({
+          code: AuthErrorCode.INVALID_OR_EXPIRED_CONFIRMATION,
+        }),
+      );
+    });
+
+    it('resends magic link after cooldown, invalidates old token and confirms with new token', async () => {
+      const { attemptId, token: oldToken } =
+        await registerPendingUserWithMagicLink();
+
+      await prisma.db.orm.public.RegistrationChallenge.select('id')
+        .whereUnique({ id: attemptId })
+        .update({ last_sent_at: new Date(Date.now() - 61000) });
+
+      const resendResult = await request(app.getHttpServer())
+        .post('/auth/register/resend')
+        .send({ email: USER_EMAIL })
+        .expect(202);
+
+      const resendBody = getBody<PendingConfirmationResponseDto>(resendResult);
+
+      expect(resendBody).toMatchObject({
+        status: 'success',
+        code: 202,
+        errors: null,
+        data: {
+          confirmationRequired: true,
+          method: RegistrationConfirmationMethod.MagicLink,
+          attemptId,
+          expiresInSeconds: 600,
+          resendAfterSeconds: 60,
+        },
+      });
+      expect(mailbox.sent).toHaveLength(2);
+
+      const newToken = mailbox.lastMagicLinkToken(USER_EMAIL);
+      expect(newToken).not.toBe(oldToken);
+
+      await request(app.getHttpServer())
+        .post('/auth/register/confirm')
+        .send({ token: oldToken })
+        .expect(400);
+
+      const confirmResult = await request(app.getHttpServer())
+        .post('/auth/register/confirm')
+        .send({ token: newToken })
+        .expect(200);
+
+      const confirmBody = getBody<ActiveUserResponseDto>(confirmResult);
+      expect(confirmBody).toMatchObject({
+        status: 'success',
+        code: 200,
+        data: {
+          email: USER_EMAIL,
+          status: 'active',
+        },
+      });
     });
   });
 });
