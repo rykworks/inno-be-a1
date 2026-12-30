@@ -1,0 +1,44 @@
+// use prisma-8
+enum UserStatusType {
+  @@type('pg/text@1')
+
+  Pending = 'pending'
+  Active = 'active'
+}
+
+model User {
+  id Uuid @id @onCreate(uuid())
+  email  Varchar(254) @unique()
+  password_hash String 
+  status UserStatusType @default(Pending)
+
+  created_at DateTime @default(now())
+  updated_at temporal.UpdatedAt
+
+  registrationChallenge RegistrationChallenge?
+
+  @@map('users')
+}
+
+enum RegistrationMethodType {
+  @@type('pg/text@1')
+
+  OTP = 'otp'
+  MAGIC_LINK = 'magic_link'
+}
+model RegistrationChallenge {
+  id Uuid @id @onCreate(uuid())
+  user_id Uuid @unique
+  method RegistrationMethodType
+  secret_hash String
+  last_sent_at DateTime
+  expires_at DateTime
+  attempts Int @default(0)
+  consumed_at DateTime?
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@check(expression: sql`attempts >= 0 AND attempts <= 5`, name: "registration_challenge_attempts_range")
+  @@index([secret_hash])
+  @@map('registration_challenges')
+}
