@@ -21,6 +21,8 @@ interface CreatePendingUserWithChallenge {
 
 interface RefreshRegistrationChallengeParams {
   id: string;
+  previousLastSentAt: Date;
+  resendAllowedBefore: Date;
   method: ChallengeType;
   secretHash: string;
   lastSentAt: Date;
@@ -75,10 +77,20 @@ export class AuthRepository {
     });
   }
 
-  activateUserAndConsumeAttempt(userId: string) {
+  activateUserAndConsumeAttempt(
+    challengeId: string,
+    expectedSecretHash: string,
+  ) {
     return this.prisma.db.transaction(async (tx) => {
-      const consumed = await tx.orm.public.RegistrationChallenge.select('id')
-        .where({ user_id: userId, consumed_at: null })
+      const consumed = await tx.orm.public.RegistrationChallenge.select(
+        'id',
+        'user_id',
+      )
+        .where({
+          id: challengeId,
+          secret_hash: expectedSecretHash,
+          consumed_at: null,
+        })
         .update({ consumed_at: new Date() });
 
       if (!consumed) {
@@ -86,7 +98,7 @@ export class AuthRepository {
       }
 
       return tx.orm.public.User.select('id', 'email', 'status')
-        .whereUnique({ id: userId })
+        .whereUnique({ id: consumed.user_id })
         .update({ status: 'active' });
     });
   }
@@ -163,27 +175,34 @@ export class AuthRepository {
       .first();
   }
 
-  refreshRegistrationChallenge({
+  async refreshRegistrationChallenge({
     id,
+    previousLastSentAt,
+    resendAllowedBefore,
     method,
     secretHash,
     lastSentAt,
     expiresAt,
   }: RefreshRegistrationChallengeParams) {
-    return this.prisma.db.orm.public.RegistrationChallenge.select(
-      'id',
-      'method',
-      'last_sent_at',
-      'expires_at',
-    )
-      .whereUnique({ id })
-      .update({
-        method: method,
-        secret_hash: secretHash,
-        last_sent_at: lastSentAt,
-        expires_at: expiresAt,
-        attempts: 0,
-        consumed_at: null,
-      });
+    const updated =
+      await this.prisma.db.orm.public.RegistrationChallenge.select(
+        'id',
+        'method',
+        'last_sent_at',
+        'expires_at',
+      )
+        .where({ id, last_sent_at: previousLastSentAt })
+        .where((challenge) => challenge.last_sent_at.lte(resendAllowedBefore))
+        .where((challenge) => challenge.user.some({ status: 'pending' }))
+        .updateAll({
+          method,
+          secret_hash: secretHash,
+          last_sent_at: lastSentAt,
+          expires_at: expiresAt,
+          attempts: 0,
+          consumed_at: null,
+        });
+
+    return updated[0] ?? null;
   }
 }

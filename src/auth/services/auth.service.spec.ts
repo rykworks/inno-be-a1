@@ -408,7 +408,8 @@ describe('AuthService', () => {
         SECRET_CHALLENGE_HASH,
       );
       expect(authRepoMock.activateUserAndConsumeAttempt).toHaveBeenCalledWith(
-        'user-1',
+        'attempt-1',
+        SECRET_CHALLENGE_HASH,
       );
 
       expect(result).toEqual({
@@ -439,7 +440,8 @@ describe('AuthService', () => {
         SECRET_CHALLENGE_HASH,
       );
       expect(authRepoMock.activateUserAndConsumeAttempt).toHaveBeenCalledWith(
-        'user-1',
+        'attempt-1',
+        SECRET_CHALLENGE_HASH,
       );
 
       expect(result).toEqual({
@@ -631,6 +633,8 @@ describe('AuthService', () => {
 
       expect(authRepoMock.refreshRegistrationChallenge).toHaveBeenCalledWith({
         id: 'attempt-1',
+        previousLastSentAt: new Date(FIXED_NOW.getTime() - RESEND_COOLDOWN_MS),
+        resendAllowedBefore: new Date(FIXED_NOW.getTime() - RESEND_COOLDOWN_MS),
         method: RegistrationConfirmationMethod.Otp,
         secretHash: SECRET_NEW_HASH,
         lastSentAt: FIXED_NOW,

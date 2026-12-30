@@ -806,6 +806,37 @@ describe('AuthController (e2e)', () => {
       expect(mailbox.sent).toHaveLength(1);
     });
 
+    it('allows only one resend on concurrent requests after cooldown', async () => {
+      const { attemptId } = await registerPendingUserWithOtp();
+
+      await prisma.db.orm.public.RegistrationChallenge.select('id')
+        .whereUnique({ id: attemptId })
+        .update({ last_sent_at: new Date(Date.now() - 61_000) });
+
+      const [first, second] = await Promise.all([
+        request(app.getHttpServer())
+          .post('/auth/register/resend')
+          .send({ email: USER_EMAIL }),
+        request(app.getHttpServer())
+          .post('/auth/register/resend')
+          .send({ email: USER_EMAIL }),
+      ]);
+
+      const statuses = [first.status, second.status].sort((a, b) => a - b);
+      expect(statuses).toEqual([202, 429]);
+
+      const rejected = first.status === 429 ? first : second;
+      const body = getBody<null>(rejected);
+
+      expect(body.errors).toContainEqual(
+        expect.objectContaining({
+          code: AuthErrorCode.RESEND_COOLDOWN_ACTIVE,
+        }),
+      );
+      expect(mailbox.sendRegistrationConfirmation).toHaveBeenCalledTimes(2);
+      expect(mailbox.sent).toHaveLength(2);
+    });
+
     it('returns 429 with RATE_LIMIT_EXCEEDED after the resend limit', async () => {
       const { attemptId } = await registerPendingUserWithOtp();
       configService.set('REGISTRATION_RATE_LIMIT', 1);

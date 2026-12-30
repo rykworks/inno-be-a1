@@ -303,7 +303,8 @@ export class AuthService {
     }
 
     const activatedUser = await this.authRepo.activateUserAndConsumeAttempt(
-      challenge.user_id,
+      challenge.id,
+      incomingHash,
     );
 
     if (!activatedUser) {
@@ -382,6 +383,10 @@ export class AuthService {
 
     const updatedChallenge = await this.authRepo.refreshRegistrationChallenge({
       id: user.registrationChallenge.id,
+      previousLastSentAt: user.registrationChallenge.last_sent_at,
+      resendAllowedBefore: new Date(
+        newLastSentAt.getTime() - RESEND_COOLDOWN_SECONDS * 1000,
+      ),
       method: confirmationMethod,
       secretHash: newSecretHash,
       lastSentAt: newLastSentAt,
